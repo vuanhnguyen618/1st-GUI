@@ -197,32 +197,26 @@ task.spawn(function()
                                 local TP_DELAY = 0.5 
                                 local Fall_Wait = 0.2
 
-                                -- 1. Teleport to the fruit
                                 local bottomOfTree = v.Position - Vector3.new(0, (v.Size.Y / 2), 0)
                                 local safePosition = bottomOfTree + Vector3.new(2, 3, 6) 
 
                                 HRP.CFrame = CFrame.new(safePosition)
                                 HRP.Velocity = Vector3.new(0, 0, 0)
 
-                                -- 2. Wait for gravity
                                 task.wait(Fall_Wait)
 
-                                -- 3. Force jump (simulates holding spacebar)
                                 local jumpConnection = game:GetService("RunService").Heartbeat:Connect(function()
                                     if Humanoid and Humanoid.Parent then
                                         Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
                                     end
                                 end)
 
-                                -- 4. Touch the fruit
                                 firetouchinterest(HRP, v, 0)
                                 task.wait(0.1)
                                 firetouchinterest(HRP, v, 1)
 
-                                -- 5. Keep jumping for the delay
                                 task.wait(TP_DELAY) 
 
-                                -- 6. Stop jumping
                                 if jumpConnection then 
                                     jumpConnection:Disconnect() 
                                 end
@@ -843,6 +837,145 @@ DSection:NewToggle("Day/Night Cycle HUD", "Shows a live HUD with current phase a
             hudGui:Destroy()
             hudGui = nil
             hudLabel = nil
+        end
+    end
+end)
+
+-- === MOON PHASE CHECK (ReplicatedStorage.DayNightCycle) ===
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+-- Standard 0-7 lunar cycle (0 = New, 4 = Full)
+local MoonPhaseNames = {
+    [0] = "New Moon",
+    [1] = "Waxing Crescent",
+    [2] = "First Quarter",
+    [3] = "Waxing Gibbous",
+    [4] = "Full Moon",
+    [5] = "Waning Gibbous",
+    [6] = "Last Quarter",
+    [7] = "Waning Crescent",
+}
+
+local function getMoonInfo()
+    local dayNight = ReplicatedStorage:FindFirstChild("DayNightCycle")
+    if not dayNight then
+        return "DayNightCycle folder missing", nil, nil
+    end
+
+    local phaseObj = dayNight:FindFirstChild("MoonPhase")
+    local typeObj  = dayNight:FindFirstChild("MoonType")
+
+    local phaseNum = phaseObj and tonumber(phaseObj.Value) or nil
+    local moonType = typeObj and tostring(typeObj.Value) or "Unknown"
+
+    local phaseName
+    if phaseNum then
+        phaseName = MoonPhaseNames[phaseNum] or ("Phase " .. tostring(phaseNum))
+    else
+        phaseName = "Unknown Phase"
+    end
+
+    return phaseName, phaseNum, moonType
+end
+
+local function getMoonEventLabel()
+    local dialog = ReplicatedStorage:FindFirstChild("Dialog")
+    if not dialog then return nil end
+    local other = dialog:FindFirstChild("Other")
+    if not other then return nil end
+    local moonEvent = other:FindFirstChild("MoonEvent")
+    if not moonEvent then return nil end
+    local moonVal = moonEvent:FindFirstChild("Moon")
+    if moonVal and moonVal:IsA("StringValue") and moonVal.Value ~= "" then
+        return moonVal.Value
+    end
+    return nil
+end
+
+DSection:NewButton("Check Moon Phase", "Shows the current moon phase and type", function()
+    local phaseName, phaseNum, moonType = getMoonInfo()
+    local eventLabel = getMoonEventLabel()
+
+    local lines = {
+        string.format("Phase: %s (%s)", phaseName, tostring(phaseNum or "?")),
+        string.format("Type: %s", tostring(moonType or "?")),
+    }
+    if eventLabel then
+        table.insert(lines, "Event: " .. tostring(eventLabel))
+    end
+
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Moon Phase",
+            Text = table.concat(lines, "\n"),
+            Duration = 5
+        })
+    end)
+end)
+
+local MoonHUDActive = false
+local moonHudGui = nil
+local moonHudLabel = nil
+
+DSection:NewToggle("Moon Phase HUD", "Shows a live HUD with the current moon phase and type", function(State)
+    MoonHUDActive = State
+
+    if State then
+        if not moonHudGui then
+            moonHudGui = Instance.new("ScreenGui")
+            moonHudGui.Name = "MoonPhaseHUD"
+            moonHudGui.ResetOnSpawn = false
+            if gethui then
+                moonHudGui.Parent = gethui()
+            else
+                moonHudGui.Parent = Player:WaitForChild("PlayerGui")
+            end
+
+            local frame = Instance.new("Frame")
+            frame.Size = UDim2.new(0, 240, 0, 54)
+            frame.Position = UDim2.new(1, -250, 0, 76)
+            frame.BackgroundColor3 = Color3.fromRGB(20, 15, 30)
+            frame.BackgroundTransparency = 0.25
+            frame.BorderSizePixel = 1
+            frame.BorderColor3 = Color3.fromRGB(180, 180, 255)
+            frame.Parent = moonHudGui
+
+            moonHudLabel = Instance.new("TextLabel")
+            moonHudLabel.Size = UDim2.new(1, -10, 1, -10)
+            moonHudLabel.Position = UDim2.new(0, 5, 0, 5)
+            moonHudLabel.BackgroundTransparency = 1
+            moonHudLabel.Font = Enum.Font.Code
+            moonHudLabel.TextSize = 13
+            moonHudLabel.TextColor3 = Color3.fromRGB(230, 230, 255)
+            moonHudLabel.TextWrapped = true
+            moonHudLabel.Text = "Loading moon phase..."
+            moonHudLabel.Parent = frame
+        else
+            moonHudGui.Enabled = true
+        end
+
+        task.spawn(function()
+            while MoonHUDActive and moonHudGui and moonHudGui.Parent do
+                local phaseName, phaseNum, moonType = getMoonInfo()
+                if moonHudLabel then
+                    local label = string.format(
+                        "Moon: %s (%s)\nType: %s",
+                        phaseName, tostring(phaseNum or "?"), tostring(moonType or "?")
+                    )
+                    local eventLabel = getMoonEventLabel()
+                    if eventLabel then
+                        label = label .. "\nEvent: " .. tostring(eventLabel)
+                    end
+                    moonHudLabel.Text = label
+                end
+                task.wait(1)
+            end
+        end)
+    else
+        if moonHudGui then
+            moonHudGui:Destroy()
+            moonHudGui = nil
+            moonHudLabel = nil
         end
     end
 end)
