@@ -1,0 +1,1073 @@
+--!nocheck
+local Player = game:GetService("Players").LocalPlayer
+
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/xHeptc/Kavo-UI-Library/main/source.lua"))()
+local Window = Library.CreateLib("Free Robux Please", "Ocean")
+
+local ATab = Window:NewTab("Autofarm")
+local ASection = ATab:NewSection("Autofarm")
+
+local EnemiesFolder = workspace:FindFirstChild("Enemies")
+local Enemies = EnemiesFolder and EnemiesFolder:GetDescendants() or {}
+local Mobs = {}
+
+for i,v in pairs(Enemies) do
+    if v:IsA("ObjectValue") and v.Parent.Name == "Enemy" and v.Parent:IsA("Model") and v.Name == "Model" then
+        if not table.find(Mobs,tostring(v.Value)) then
+            table.insert(Mobs,tostring(v.Value))
+        end
+    end
+end
+
+ASection:NewDropdown("Teleport To Mob", "Teleports you to the mob selected once(repeatable)", Mobs, function(CurrentOption)
+    local Character = Player.Character
+    local HRP = Character and Character:FindFirstChild("HumanoidRootPart")
+    if not HRP then return end
+    local EnemiesFolder = workspace:FindFirstChild("Enemies")
+    if not EnemiesFolder then return end
+    for i,v in next, EnemiesFolder:GetDescendants() do 
+        if v.Parent.Name == "Enemy" and v:IsA("BasePart") and v.Name == "EnemyLocation" and tostring(v.Parent.Model.Value) == CurrentOption and v.Parent.InCombat.Value == false and v.Parent:FindFirstChild("EnemyDefeat") ~= true then
+            HRP.CFrame = v.CFrame
+        end
+    end
+end)
+
+-- === AUTO MOB TP (TOGGLE + DROPDOWN) ===
+local AutoMobTP = false
+local SelectedAutoMob = Mobs[1] or ""
+
+ASection:NewDropdown("Select Mob (Auto TP)", "Choose which mob to auto-teleport to", Mobs, function(CurrentOption)
+    SelectedAutoMob = CurrentOption
+end)
+
+ASection:NewToggle("Auto Teleport To Mob", "Automatically teleports you to the selected mob", function(State)
+    AutoMobTP = State
+end)
+
+task.spawn(function()
+    while task.wait(0.5) do
+        if AutoMobTP then
+            local Character = Player.Character
+            local HRP = Character and Character:FindFirstChild("HumanoidRootPart")
+            local EnemiesFolder = workspace:FindFirstChild("Enemies")
+            if HRP and EnemiesFolder and not workspace:FindFirstChild("CombatFolder") then
+                for i,v in next, EnemiesFolder:GetDescendants() do 
+                    if v.Parent.Name == "Enemy" and v:IsA("BasePart") and v.Name == "EnemyLocation" and tostring(v.Parent.Model.Value) == SelectedAutoMob and v.Parent.InCombat.Value == false and v.Parent:FindFirstChild("EnemyDefeat") ~= true then
+                        HRP.CFrame = v.CFrame
+                        break
+                    end
+                end
+            end
+        end
+    end
+end)
+
+ASection:NewButton("GodMode(I Don't Think TS Work)", "Activates GodMode", function()
+    local Remote = game:GetService("ReplicatedStorage"):FindFirstChild("DamageNew", true)
+    local Player = game:GetService("Players").LocalPlayer
+    local OldNameCall = nil
+    OldNameCall = hookmetamethod(game, "__namecall", function(self, ...)
+        local Args = {...}
+        local Self = Args[1]
+        if self == Remote and Args[1] == Player.Character then
+            return
+        end
+        return OldNameCall(self, unpack(Args))
+    end)
+end)
+
+local Tp = true
+
+ASection:NewToggle("Auto OrbTP", "Teleports you to orbs automatically (portal relic)", function(State)
+    Tp = State
+    task.spawn(function()
+        while Tp and wait(0.1) do
+            local MyFol
+            local CombatFolder = workspace:FindFirstChild("CombatFolder")
+            if CombatFolder ~= nil and CombatFolder:FindFirstChild(Player.Name) then
+                local Player = game:GetService("Players").LocalPlayer    
+                local Character = Player.Character or Player.CharacterAdded:Wait()
+                local HRP = Character:FindFirstChild("HumanoidRootPart")
+                MyFol = CombatFolder:FindFirstChild(Player.Name):GetDescendants()
+                if MyFol then
+                    for i,v in pairs(MyFol) do
+                        if v:IsA("BasePart") and (v.Name == "HitBox" or v.Name == "Base") then
+                            HRP.CFrame = v.CFrame
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end)
+
+local Acts = false
+
+ASection:NewToggle("Spam All Actives", "Spams all Actives", function(State)
+    Acts = State
+end)
+
+task.spawn(function()
+    while task.wait(0.1) do
+        if Acts then
+            local args1 = {[1] = "UseItem", [2] = 1, [3] = { ["MouseHit"] = Vector3.new(-46,50,43)}}
+            local args2 = {[1] = "UseItem", [2] = 2, [3] = { ["MouseHit"] = Vector3.new(-46,50,43)}}
+            local args3 = {[1] = "UseItem", [2] = 3, [3] = { ["MouseHit"] = Vector3.new(-46,50,43)}}
+            
+            local Server = game:GetService("ReplicatedStorage"):WaitForChild("Server")
+            Server:FireServer(unpack(args1))
+            Server:FireServer(unpack(args2))
+            Server:FireServer(unpack(args3))
+        end
+    end
+end)
+
+ASection:NewButton("AntiAFK", "You will not get disconnected for idling", function()
+    for i,v in pairs(getconnections(game:GetService("Players").LocalPlayer.Idled)) do
+        v:Disable()
+    end
+end)
+
+local BTab = Window:NewTab("Fruits/Trees/Pickups")
+local BSection = BTab:NewSection("Fruits/Trees/Pickups")
+
+local Mats = false
+local SelectedFruit = "All"
+
+-- 1. Create the list of fruits, ignoring "Iron"
+local FruitTable = {"All"}
+local MaterialGiversFolder = workspace:FindFirstChild("MaterialGivers")
+
+if MaterialGiversFolder then
+    for _, v in pairs(MaterialGiversFolder:GetChildren()) do
+        local lowerName = string.lower(v.Name)
+        if lowerName ~= "iron" and not string.find(lowerName, "iron") then
+            if not table.find(FruitTable, v.Name) then
+                table.insert(FruitTable, v.Name)
+            end
+        end
+    end
+end
+
+-- 2. The Dropdown Menu to pick the fruit
+BSection:NewDropdown("Select Fruit", "Choose which fruit to gather (Iron is excluded)", FruitTable, function(CurrentOption)
+    SelectedFruit = CurrentOption
+end)
+
+-- 3. The Toggle to start/stop gathering
+BSection:NewToggle("Auto Gather Selected", "Gathers the fruit selected in the dropdown", function(State)
+    Mats = State
+end)
+
+-- 4. The Background Loop
+task.spawn(function()
+    while task.wait(0.1) do
+        if Mats then
+            local Character = Player.Character
+            local HRP = Character and Character:FindFirstChild("HumanoidRootPart")
+            local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+            local MaterialGivers = workspace:FindFirstChild("MaterialGivers")
+            
+            if HRP and Humanoid and MaterialGivers then
+                if Humanoid.Sit then
+                    Humanoid.Sit = false
+                    task.wait(0.2)
+                end
+                
+                for _, v in pairs(MaterialGivers:GetDescendants()) do
+                    if v:IsA("BasePart") and v:FindFirstChild("TouchInterest") then
+                        if not Mats then break end 
+                        
+                        local isTarget = false
+                        if SelectedFruit == "All" then
+                            isTarget = true
+                        else
+                            local ancestor = v.Parent
+                            while ancestor and ancestor ~= MaterialGivers do
+                                if ancestor.Name == SelectedFruit then
+                                    isTarget = true
+                                    break
+                                end
+                                ancestor = ancestor.Parent
+                            end
+                        end
+                        
+                        if isTarget then
+                            pcall(function()
+                                local TP_DELAY = 0.5 
+                                local Fall_Wait = 0.2
+                                
+                                -- 1. Teleport to the fruit
+                                local bottomOfTree = v.Position - Vector3.new(0, (v.Size.Y / 2), 0)
+                                local safePosition = bottomOfTree + Vector3.new(2, 3, 6) 
+                                
+                                HRP.CFrame = CFrame.new(safePosition)
+                                HRP.Velocity = Vector3.new(0, 0, 0)
+                                
+                                -- 2. Wait for gravity
+                                task.wait(Fall_Wait)
+                                
+                                -- 3. Force jump (simulates holding spacebar)
+                                local jumpConnection = game:GetService("RunService").Heartbeat:Connect(function()
+                                    if Humanoid and Humanoid.Parent then
+                                        Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+                                    end
+                                end)
+                                
+                                -- 4. Touch the fruit
+                                firetouchinterest(HRP, v, 0)
+                                task.wait(0.1)
+                                firetouchinterest(HRP, v, 1)
+                                
+                                -- 5. Keep jumping for the delay
+                                task.wait(TP_DELAY) 
+                                
+                                -- 6. Stop jumping
+                                if jumpConnection then 
+                                    jumpConnection:Disconnect() 
+                                end
+                            end)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- === AUTO FARM STARS (ALL TYPES - OPTIMIZED) ===
+local AutoStars = false
+local recentlySeen = setmetatable({}, {__mode = "k"})
+local lastProcessed = setmetatable({}, {__mode = "k"})
+
+local function norm(s)
+    return string.lower(tostring(s)):gsub("[%s_%-]", "")
+end
+
+local StarNames = {
+    ["star"] = true,
+    ["bigstar"] = true,
+    ["grandstar"] = true,
+    ["greatstar"] = true,
+    ["bluestar"] = true,
+    ["bluelight"] = true,
+    ["thegrandblue"] = true,
+    ["turquoisemoonextract"] = true,
+}
+
+local function isStarName(name)
+    local n = norm(name)
+    if StarNames[n] then return true end
+    return string.find(n, "star", 1, true) ~= nil
+        or string.find(n, "turquoise", 1, true) ~= nil
+        or string.find(n, "grandblue", 1, true) ~= nil
+        or string.find(n, "bluelight", 1, true) ~= nil
+end
+
+local function getCandidateStars()
+    local results = {}
+
+    local function addFromContainer(container)
+        if container:IsA("BasePart") then
+            table.insert(results, container)
+            return
+        end
+        for _, d in ipairs(container:GetDescendants()) do
+            if d:IsA("BasePart") then
+                table.insert(results, d)
+            end
+        end
+    end
+
+    for _, child in ipairs(workspace:GetChildren()) do
+        local cname = string.lower(child.Name)
+
+        if string.find(cname, "starshower", 1, true) then
+            addFromContainer(child)
+        elseif cname == "models" then
+            for _, m in ipairs(child:GetChildren()) do
+                local mn = string.lower(m.Name)
+                if string.find(mn, "starshower", 1, true) or isStarName(m.Name) then
+                    addFromContainer(m)
+                end
+            end
+        elseif child:IsA("BasePart") or child:IsA("Model") or child:IsA("Folder") then
+            if isStarName(child.Name) then
+                addFromContainer(child)
+            end
+        end
+    end
+
+    return results
+end
+
+local function fireprompt(prompt)
+    if prompt and prompt.ClassName == "ProximityPrompt" then
+        local oldDuration = prompt.HoldDuration
+        prompt.HoldDuration = 0
+        prompt:InputHoldBegin()
+        task.wait(0.1)
+        prompt:InputHoldEnd()
+        prompt.HoldDuration = oldDuration
+    end
+end
+
+BSection:NewToggle("Auto Farm Stars", "Waits for all star types to land, then holds E/touches to collect", function(State)
+    AutoStars = State
+end)
+
+task.spawn(function()
+    while task.wait(0.4) do
+        if AutoStars then
+            local Character = Player.Character
+            local HRP = Character and Character:FindFirstChild("HumanoidRootPart")
+
+            if HRP then
+                local stars = getCandidateStars()
+
+                for _, v in ipairs(stars) do
+                    if not AutoStars then break end
+                    if v:IsDescendantOf(Player.Character) then continue end
+
+                    local vel = v.AssemblyLinearVelocity
+                    if vel and vel.Y < -1 then
+                        recentlySeen[v] = tick()
+                        continue
+                    end
+
+                    if recentlySeen[v] and (tick() - recentlySeen[v] < 3) then
+                        continue
+                    end
+
+                    if lastProcessed[v] and (tick() - lastProcessed[v] < 1.5) then
+                        continue
+                    end
+
+                    pcall(function()
+                        lastProcessed[v] = tick()
+                        HRP.CFrame = v.CFrame + Vector3.new(0, 2, 0)
+                        task.wait(0.15)
+
+                        local prompt = v:FindFirstChildOfClass("ProximityPrompt")
+                            or (v.Parent and v.Parent:FindFirstChildOfClass("ProximityPrompt", true))
+                            or (v.Parent and v.Parent.Parent and v.Parent.Parent:FindFirstChildOfClass("ProximityPrompt", true))
+
+                        if prompt then
+                            fireprompt(prompt)
+                        else
+                            firetouchinterest(HRP, v, 0)
+                            task.wait(0.1)
+                            firetouchinterest(HRP, v, 1)
+                        end
+
+                        task.wait(0.3)
+                    end)
+                end
+            end
+        end
+    end
+end)
+
+BSection:NewButton("Teleport To A Blue Star", "Teleports you to a blue star if it exists", function()
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+    local WorkspaceD = workspace:GetDescendants()
+    for i,v in next, WorkspaceD do 
+        if v.Parent.Name == "Models" and v.Name == "BlueStar" and v.Parent.Parent.Parent == workspace then
+            HRP.CFrame = v.CFrame
+        end
+    end
+end)
+
+BSection:NewButton("Teleport To A Star", "Teleports you to a star if it exists", function()
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+    local WorkspaceD = workspace:GetDescendants()
+    for i,v in next, WorkspaceD do 
+        if v.Parent.Name == "Models" and v.Name == "Star" and v.Parent.Parent.Parent == workspace then
+            HRP.CFrame = v.CFrame
+        end
+    end
+end)
+
+BSection:NewButton("Teleport To Meteorite", "Teleports you to the meteorite", function()
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+    if HRP then
+        HRP.CFrame = CFrame.new(-427, 232.5, -414)
+    end
+end)
+
+BSection:NewButton("Teleport To A Graveshard Grave", "Teleports you to a Grave if it exists (Mining Pickaxe)", function()
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+    local WorkspaceD = workspace:GetDescendants()
+    for i,v in next, WorkspaceD do 
+        if v.Name == "Hitbox" and v.Parent == workspace then
+            HRP.CFrame = v.CFrame
+        end
+    end
+end)
+
+BSection:NewButton("Teleport To A Dragonball", "Teleports you to a dragonball if it exists", function()
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+    local WorkspaceD = workspace:GetDescendants()
+    for i,v in next, WorkspaceD do 
+        if v.Name == "Middle" and v.Parent.Parent == workspace and v.Parent.Name == "DragonBall" then
+            HRP.CFrame = v.CFrame
+        end
+    end
+end)
+
+BSection:NewButton("Teleport To A Lily", "Teleports you to a lily if it exists", function()
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+    local WorkspaceD = workspace:GetDescendants()
+    for i,v in next, WorkspaceD do 
+        if v.Name == "Middle" and v.Parent.Parent == workspace and v.Parent.Name == "Lily" then
+            HRP.CFrame = v.CFrame
+        end
+    end
+end)
+
+BSection:NewButton("Teleport To A Deathbush/SweetLoveBush", "Teleports you to a Deathbush if it exists", function()
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+    local WorkspaceD = workspace:GetDescendants()
+    for i,v in next, WorkspaceD do 
+        if v.Name == "Middle" and v.Parent.Parent == workspace and v.Parent.Name == "DeathBush" then
+            HRP.CFrame = v.CFrame
+        end
+    end
+end)
+
+local CTab = Window:NewTab("Teleport")
+local CSection = CTab:NewSection("Teleport")
+
+local ArsenalTab = {}
+local Arsenals = workspace:WaitForChild("Arsenals"):GetDescendants()
+
+for i,v in pairs(Arsenals) do
+    if v:IsA("BasePart") and v.Parent.Parent.Name == "Arsenals" then
+        if not table.find(ArsenalTab,v.Parent.Name) then
+            table.insert(ArsenalTab,v.Parent.Name)
+        end
+    end
+end
+
+table.insert(ArsenalTab,"Void")
+table.insert(ArsenalTab,"Land Under The Waterfall")
+table.sort(ArsenalTab)
+
+CSection:NewDropdown("Teleport To Arsenal", "Teleports you to the selected arsenal", ArsenalTab, function(CurrentOption)
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+    if CurrentOption == "Land Under The Waterfall" then
+        HRP.CFrame = CFrame.new(-19912,-110,-6258)
+    elseif CurrentOption == "Void" then
+        HRP.CFrame = CFrame.new(-19396,-73,-4085)
+    else
+        HRP.CFrame = workspace.Arsenals:FindFirstChild(CurrentOption):FindFirstChild("Base").CFrame
+    end
+end)
+
+-- === ZONES DROPDOWN ===
+local Zones = {
+    "Crystal Caves", "Samurai Island", "The Void", "Sky Island",
+    "Abyss of Enis", "Blubb's Kingdom", "Evergreen", "Heat Lovers Seaside",
+    "Element Door", "Hell Cave", "Punky Sky", "Beginner Spawn"
+}
+
+CSection:NewDropdown("Teleport To Zone", "Teleports you to a specific zone/spawn", Zones, function(CurrentOption)
+    local HRP = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
+    if not HRP then return end
+    
+    if CurrentOption == "Crystal Caves" then HRP.CFrame = CFrame.new(5305.93262, 362.807343, 1764.76599, 0.875960052, -5.81703796e-09, -0.482383668, -4.24379154e-09, 1, -1.97652419e-08, 0.482383668, 1.93606979e-08, 0.875960052)
+    elseif CurrentOption == "Samurai Island" then HRP.CFrame = workspace.Spawns.Thirteen.CFrame
+    elseif CurrentOption == "The Void" then HRP.CFrame = workspace.Spawns.Eight.CFrame
+    elseif CurrentOption == "Sky Island" then HRP.CFrame = CFrame.new(-1045.73132, 2698.11499, 19561.4844, -1, -1.95300798e-09, 4.51066379e-16, -1.95300798e-09, 1, -5.91611098e-08, -3.35524256e-16, -5.91611098e-08, -1)
+    elseif CurrentOption == "Abyss of Enis" then HRP.CFrame = workspace.Spawns.Eleven.CFrame
+    elseif CurrentOption == "Blubb's Kingdom" then HRP.CFrame = workspace.Spawns.Nine.CFrame
+    elseif CurrentOption == "Evergreen" then HRP.CFrame = workspace.Spawns.Seven.CFrame
+    elseif CurrentOption == "Heat Lovers Seaside" then HRP.CFrame = workspace.Spawns.Five.CFrame
+    elseif CurrentOption == "Element Door" then HRP.CFrame = CFrame.new(178.406723, 131.09996, -86.001091, 0.999368429, 4.07311553e-08, 0.0355354212, -4.13028935e-08, 1, 1.53551039e-08, -0.0355354212, -1.68131216e-08, 0.999368429)
+    elseif CurrentOption == "Hell Cave" then HRP.CFrame = CFrame.new(-2533.48901, -157.000046, 3172.72632, 0.082250461, -3.42684707e-08, -0.996611714, -3.68725388e-08, 1, -3.74280731e-08, 0.996611714, 3.98260767e-08, 0.082250461)
+    elseif CurrentOption == "Punky Sky" then HRP.CFrame = workspace.Spawns.Three.CFrame
+    elseif CurrentOption == "Beginner Spawn" then HRP.CFrame = workspace.Spawns.Two.CFrame
+    end
+end)
+
+local NPCs = {}
+table.insert(NPCs,"Smile (Hyper)")
+table.insert(NPCs,"Bottle of ??? (Hunter)")
+table.insert(NPCs,"Blind Grillby (Burning Head)")
+table.insert(NPCs,"Cursed Altar (Cursed)")
+table.insert(NPCs,"Gabriel (Ocean Glider)")
+table.insert(NPCs,"Green Light Green Light (Portal)")
+table.insert(NPCs,"Gears (Time Grinders)")
+table.insert(NPCs,"Mixed Letter (Ghoul)")
+table.insert(NPCs,"Holy Cross (Holy)")
+table.insert(NPCs,"Bottle (Gravity Boots)")
+table.insert(NPCs,"Ancient Paw (Pull)")
+table.insert(NPCs,"Noob (Torch)")
+table.insert(NPCs,"Broski (Bounty Hunter)")
+table.insert(NPCs,"Jeff (Berserk)")
+table.insert(NPCs,"Gem (Crystalized)")
+table.insert(NPCs,"Avatar of Radismus (Blood Wipe)")
+
+CSection:NewDropdown("Teleport To Chosen Relic NPC", "Teleports you to the chosen Relic NPC", NPCs, function(CurrentOption)
+    local HRP = game:GetService("Players").LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if CurrentOption == "Bottle of ??? (Hunter)" then HRP.CFrame = CFrame.new(-1040.1, 195.214, -4722.89)
+    elseif CurrentOption == "Blind Grillby (Burning Head)" then HRP.CFrame = CFrame.new(156.598, 162.562, -2334.68)
+    elseif CurrentOption == "Cursed Altar (Cursed)" then HRP.CFrame = CFrame.new(-201.773, -98.5357, 2893.72)
+    elseif CurrentOption == "Gabriel (Ocean Glider)" then HRP.CFrame = CFrame.new(1721.16, 4.14446, -5437.34)
+    elseif CurrentOption == "Green Light Green Light (Portal)" then HRP.CFrame = CFrame.new(-529.14,-92.2,2063.35)
+    elseif CurrentOption == "Gears (Time Grinders)" then HRP.CFrame = CFrame.new(-1848,203.5,-3941.5)
+    elseif CurrentOption == "Mixed Letter (Ghoul)" then HRP.CFrame = CFrame.new(-1092.88, -101, 2155.55)
+    elseif CurrentOption == "Holy Cross (Holy)" then HRP.CFrame = CFrame.new(-1275, 493, 67)
+    elseif CurrentOption == "Bottle (Gravity Boots)" then HRP.CFrame = CFrame.new(5319.36, 13.2782, -8510.45)
+    elseif CurrentOption == "Ancient Paw (Pull)" then HRP.CFrame = CFrame.new(-904, 70, -2592.5)
+    elseif CurrentOption == "Noob (Torch)" then HRP.CFrame = CFrame.new(-124.406, 43.0267, -415.472)
+    elseif CurrentOption == "Broski (Bounty Hunter)" then HRP.CFrame = CFrame.new(569.595, 194.855, -2082.55)
+    elseif CurrentOption == "Jeff (Berserk)" then HRP.CFrame = CFrame.new(311.894, 66.9847, -1380.45)
+    elseif CurrentOption == "Gem (Crystalized)" then HRP.CFrame = CFrame.new(681.1, 34.6, -1334.6)
+    elseif CurrentOption == "Avatar of Radismus (Blood Wipe)" then HRP.CFrame = CFrame.new(5230.36, 384.857, 1645.1)
+    elseif CurrentOption == "Smile (Hyper)" then HRP.CFrame = CFrame.new(-1201, -123, 2573)
+    end
+end)
+
+local NPCTable = {}
+local NPCFol = workspace.QuestNPCs:GetDescendants()
+table.insert(NPCTable,"Grani")
+table.insert(NPCTable,"King Blubb")
+
+for i,v in pairs(NPCFol) do
+    if v.Name == "HumanoidRootPart" and v.Parent:IsA("Model") then
+        if not table.find(NPCTable,v.Parent.Name) then
+            table.insert(NPCTable,v.Parent.Name)
+        end
+    end
+end
+
+CSection:NewDropdown("Teleport To QuestNPC (Grani/Blubb too)", "Teleports you to the chosen Quest NPC", NPCTable, function(CurrentOption)
+    local Player = game:GetService("Players").LocalPlayer 
+    local Character = Player.Character or Player.CharacterAdded:Wait()
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+    if HRP then
+        if CurrentOption == "Grani" then
+            HRP.CFrame = CFrame.new(6737.32, 144.011, 9794.26)
+        elseif CurrentOption == "King Blubb" then
+            HRP.CFrame = CFrame.new(-3723.83, 431.422, -5055.45)
+        else  HRP.CFrame = workspace.QuestNPCs:FindFirstChild(CurrentOption).HumanoidRootPart.CFrame
+        end
+    end
+end)
+
+local StatuesFol = workspace.Statues:GetDescendants()
+local StatuesTable = {}
+
+for i,v in pairs(StatuesFol) do
+    if v.Name == "ProximityPrompt" and v.Parent.Name == "Attachment" then
+        if not table.find(StatuesTable,v.Parent.Parent.Parent.Name) then
+            table.insert(StatuesTable,v.Parent.Parent.Parent.Name)
+        end
+    end
+end
+
+CSection:NewDropdown("Teleport To Class Statue", "Teleports you to the chosen Class Statue", StatuesTable, function(CurrentOption)
+    local Player = game:GetService("Players").LocalPlayer 
+    local Character = Player.Character or Player.CharacterAdded:Wait()
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+
+    if HRP then
+        HRP.CFrame = workspace.Statues:FindFirstChild(CurrentOption):FindFirstChild("ProximityPrompt", true).Parent.Parent.CFrame
+    end
+end)
+
+CSection:NewButton("Teleport To Blackmarket", "Teleports the player to blackmarket", function()
+    local BlackMarket = workspace:FindFirstChild("Stalls"):FindFirstChild("Black Market"):GetDescendants()
+    for i,v in pairs(BlackMarket) do
+        if v.Name == "Grani" and v.Parent.Parent.Name == "Grani" then
+            local HRP = game:GetService("Players").LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            HRP.CFrame = v.CFrame
+        end
+    end
+end)
+
+CSection:NewButton("Teleport To Vanessa", "Teleports the player to Vanessa(bluemoon fairy)", function()
+    local fairy = workspace:FindFirstChild("Vanessa")
+    if fairy ~= nil then
+        local LocalPlayer = game:GetService("Players").LocalPlayer
+        local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+        local HRP = Character:FindFirstChild("HumanoidRootPart")
+        HRP.CFrame = fairy.HumanoidRootPart.CFrame
+    end
+end)
+
+CSection:NewButton("Teleport To Harvestia", "Teleports the player to Harvestia", function()
+    local fairy = workspace:FindFirstChild("Harvestia")
+    if fairy ~= nil then
+        local LocalPlayer = game:GetService("Players").LocalPlayer
+        local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+        local HRP = Character:FindFirstChild("HumanoidRootPart")
+        HRP.CFrame = fairy.HumanoidRootPart.CFrame
+    end
+end)
+
+CSection:NewButton("Teleport To Juliette's Fairy", "Teleports you to Juliette's Fairy NPC", function()
+    local player = game:GetService("Players").LocalPlayer
+    local char = player.Character or player.CharacterAdded:Wait()
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local juliette = workspace:FindFirstChild("Juliette")
+    local fairy = juliette and juliette:FindFirstChild("Fairy")
+    local targetHRP = fairy and fairy:FindFirstChild("HumanoidRootPart")
+
+    if targetHRP then
+        hrp.CFrame = targetHRP.CFrame + Vector3.new(0, 3, 0)
+    else
+        pcall(function()
+            game:GetService("StarterGui"):SetCore("SendNotification", {
+                Title = "Teleport",
+                Text = "Juliette's Fairy is not in the game right now.",
+                Duration = 3
+            })
+        end)
+    end
+end)
+
+local Players = game:GetService("Players"):GetChildren()
+local onJoinList = {}
+local updateList = {}
+
+local LocalPlayer = game:GetService("Players").LocalPlayer
+
+for i,v in pairs(Players) do
+    if not table.find(onJoinList,v.Name) and v.Name ~= LocalPlayer.Name then
+        table.insert(onJoinList,v.Name)
+    end
+end
+
+local dropdown = CSection:NewDropdown("Teleport To Player", "Teleports you to the player selected", onJoinList, function(CurrentOption)
+    local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
+    local Players = game:GetService("Players"):GetChildren()
+    for i,v in next, Players do 
+        if v.Name == CurrentOption then
+            HRP.CFrame = v.Character:FindFirstChild("HumanoidRootPart").CFrame
+        end
+    end
+end)
+
+CSection:NewButton("Update Playerlist", "Refreshes Playerlist", function()
+    local Players = game:GetService("Players"):GetChildren()
+    for i,v in pairs(Players) do
+        if not table.find(updateList,tostring(v.Name)) and v.Name ~= LocalPlayer.Name then
+            table.insert(updateList,tostring(v.Name))
+        end
+    end
+    dropdown:Refresh(updateList)
+end)
+
+local DTab = Window:NewTab("Other")
+local DSection = DTab:NewSection("Other")
+
+DSection:NewKeybind("Toggle UI Button", "Toggle UI Button", Enum.KeyCode.LeftControl, function()
+    Library:ToggleUI()
+end)
+
+-- === DAY / NIGHT CYCLE CHECK (Based on Server Uptime) ===
+local Lighting = game:GetService("Lighting")
+local CYCLE_LEN = 1440   -- 24 mins total in seconds
+local DAY_LEN   = 840    -- 14 mins day
+local NIGHT_LEN = 600    -- 10 mins night
+
+local cachedUptime = nil
+local cachedTick = 0
+local phaseOffset = 0
+local phaseSynced = false
+
+local function formatTime(sec)
+    local sNum = math.max(0, math.floor(tonumber(sec) or 0))
+    local m = math.floor(sNum / 60)
+    local s = sNum % 60
+    return string.format("%02d:%02d", m, s)
+end
+
+local function parseUptimeFromGui()
+    local pg = Player:FindFirstChild("PlayerGui")
+    if not pg then return nil end
+    for _, v in pairs(pg:GetDescendants()) do
+        if v:IsA("TextLabel") or v:IsA("TextButton") or v:IsA("TextBox") then
+            local txt = v.Text or ""
+            if string.find(txt, "Uptime", 1, true) then
+                local h, m, s = txt:match("(%d+):(%d+):(%d+)")
+                if h then
+                    return tonumber(h) * 3600 + tonumber(m) * 60 + tonumber(s)
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function getServerUptime()
+    local parsed = parseUptimeFromGui()
+    if parsed then
+        cachedUptime = parsed
+        cachedTick = tick()
+        return parsed
+    end
+    if cachedUptime then
+        return cachedUptime + math.floor(tick() - cachedTick)
+    end
+    return nil
+end
+
+local function syncPhase(uptimeSec)
+    if phaseSynced or not uptimeSec then return end
+    local clock = Lighting.ClockTime
+    local isLightingDay = (clock >= 6 and clock < 18)
+    local rawPos = uptimeSec % CYCLE_LEN
+    local rawIsDay = (rawPos < DAY_LEN)
+
+    if isLightingDay ~= rawIsDay then
+        phaseOffset = DAY_LEN
+    else
+        phaseOffset = 0
+    end
+    phaseSynced = true
+end
+
+local function getDayNightInfo()
+    local uptime = getServerUptime()
+    if not uptime then
+        local clock = Lighting.ClockTime
+        local isDay = (clock >= 6 and clock < 18)
+        return isDay, 0, (isDay and "DAY" or "NIGHT"), 0, "Lighting fallback", 0
+    end
+
+    syncPhase(uptime)
+    local pos = (uptime + phaseOffset) % CYCLE_LEN
+    local isDay = pos < DAY_LEN
+    local timeLeft = isDay and (DAY_LEN - pos) or (CYCLE_LEN - pos)
+    local phaseName = isDay and "DAY" or "NIGHT"
+    local nextPhase = isDay and "NIGHT" or "DAY"
+    return isDay, timeLeft, phaseName, pos, nextPhase, uptime
+end
+
+-- 1. Button to check once via notification
+DSection:NewButton("Check Day/Night", "Shows current phase and time left (14m Day / 10m Night)", function()
+    local isDay, timeLeft, phaseName, pos, nextPhase = getDayNightInfo()
+    local text
+    if pos == 0 and nextPhase == "Lighting fallback" then
+        text = "Current: " .. phaseName .. " (could not read server uptime)"
+    else
+        text = string.format("%s — %s left until %s", phaseName, formatTime(timeLeft), nextPhase)
+    end
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Day/Night Cycle",
+            Text = text,
+            Duration = 5
+        })
+    end)
+end)
+
+-- 2. Toggle for live on-screen HUD
+local DayNightHUDActive = false
+local hudGui = nil
+local hudLabel = nil
+
+DSection:NewToggle("Day/Night Cycle HUD", "Shows a live HUD with current phase and time left", function(State)
+    DayNightHUDActive = State
+
+    if State then
+        if not hudGui then
+            hudGui = Instance.new("ScreenGui")
+            hudGui.Name = "DayNightCycleHUD"
+            hudGui.ResetOnSpawn = false
+            if gethui then
+                hudGui.Parent = gethui()
+            else
+                hudGui.Parent = Player:WaitForChild("PlayerGui")
+            end
+
+            local frame = Instance.new("Frame")
+            frame.Size = UDim2.new(0, 220, 0, 54)
+            frame.Position = UDim2.new(1, -230, 0, 10)
+            frame.BackgroundColor3 = Color3.fromRGB(15, 20, 30)
+            frame.BackgroundTransparency = 0.25
+            frame.BorderSizePixel = 1
+            frame.BorderColor3 = Color3.fromRGB(0, 150, 255)
+            frame.Parent = hudGui
+
+            hudLabel = Instance.new("TextLabel")
+            hudLabel.Size = UDim2.new(1, -10, 1, -10)
+            hudLabel.Position = UDim2.new(0, 5, 0, 5)
+            hudLabel.BackgroundTransparency = 1
+            hudLabel.Font = Enum.Font.Code
+            hudLabel.TextSize = 14
+            hudLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+            hudLabel.TextWrapped = true
+            hudLabel.Text = "Loading day/night..."
+            hudLabel.Parent = frame
+        else
+            hudGui.Enabled = true
+        end
+
+        task.spawn(function()
+            while DayNightHUDActive and hudGui and hudGui.Parent do
+                local isDay, timeLeft, phaseName, pos, nextPhase, uptime = getDayNightInfo()
+                local col = isDay and Color3.fromRGB(255, 220, 80) or Color3.fromRGB(130, 180, 255)
+                if hudLabel then
+                    local up: number = tonumber(uptime) or 0
+                    if up > 0 then
+                        local h = math.floor(up / 3600)
+                        local m = math.floor((up % 3600) / 60)
+                        local s = up % 60
+                        local ut = string.format("%02d:%02d:%02d", h, m, s)
+                        hudLabel.Text = string.format(
+                            "%s | %s left\nNext: %s in %s\nUptime: %s",
+                            phaseName, formatTime(timeLeft),
+                            nextPhase, formatTime(timeLeft),
+                            ut
+                        )
+                    else
+                        hudLabel.Text = string.format("%s | %s left", phaseName, formatTime(timeLeft))
+                    end
+                    hudLabel.TextColor3 = col
+                end
+                task.wait(1)
+            end
+        end)
+    else
+        if hudGui then
+            hudGui:Destroy()
+            hudGui = nil
+            hudLabel = nil
+        end
+    end
+end)
+
+-- === AUTO BM ESP ===
+local BMESPActive = false
+
+DSection:NewToggle("Auto BM ESP", "Puts an ESP on the Black Market when it spawns", function(State)
+    BMESPActive = State
+    if State then
+        task.spawn(function()
+            while BMESPActive do
+                if workspace.Stalls:FindFirstChild("Black Market") and workspace.Stalls["Black Market"]:FindFirstChild("Grani") then
+                    for _, v in pairs(workspace.Stalls["Black Market"]:GetDescendants()) do
+                        if v:IsA("BasePart") and v.Name == "booth" and not v:FindFirstChild("BM_ESP") then
+                            local esp = Instance.new("BillboardGui")
+                            local esp1 = Instance.new("TextLabel")
+                            
+                            esp.Parent = v
+                            esp.Name = "BM_ESP"
+                            esp.AlwaysOnTop = true
+                            esp.Size = UDim2.new(0, 50, 0, 50)
+                            esp.StudsOffset = Vector3.new(0, 2, 0)
+                            
+                            esp1.Parent = esp
+                            esp1.BackgroundTransparency = 1
+                            esp1.Size = UDim2.new(1, 0, 1, 0)
+                            esp1.Text = "Black Market Dealer"
+                            esp1.TextColor3 = Color3.new(0, 1, 0)
+                            esp1.TextScaled = true
+                            
+                            task.wait(60)
+                            if esp then esp:Destroy() end
+                        end
+                    end
+                end
+                task.wait(1)
+            end
+        end)
+    else
+        if workspace.Stalls:FindFirstChild("Black Market") then
+            for _, v in pairs(workspace.Stalls["Black Market"]:GetDescendants()) do
+                if v.Name == "BM_ESP" then v:Destroy() end
+            end
+        end
+    end
+end)
+
+DSection:NewButton("Infinite Combo ComboSword", "Infinite Combo on any tier of ComboSword", function()
+    local Player = game.Players.LocalPlayer
+    local De = game:GetService("Debris")
+
+    local function InfCombo(Plr)
+        local head = Plr:WaitForChild("Head")
+        head.DescendantAdded:Connect(function(v)
+            if v:IsA("Script") then
+                De:AddItem(v,0.5)
+            end
+        end)
+    end
+
+    Player.CharacterAdded:Connect(InfCombo)
+    InfCombo(Player.Character)
+end)
+
+DSection:NewButton("InfiniteYield", "InfiniteYield", function()
+    loadstring(game:HttpGet('https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source'))()
+end)
+
+DSection:NewButton("Open all Chests", "Opens all the chests", function()
+    local Chests = workspace:FindFirstChild("Chests"):GetDescendants()
+    local HRP = game:GetService("Players").LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    for i,v in pairs (Chests) do
+        if v.Name == "TouchInterest" and v.Parent.Name == "Giver" and v.Parent.Parent.Parent.Name == "Chests" and v.Parent.Parent.Parent:IsA("Folder") then
+            firetouchinterest(HRP,v.Parent,0)
+            firetouchinterest(HRP,v.Parent,1)
+        end
+    end
+end)
+
+local BlubbToggle = true
+
+DSection:NewToggle("Autobuy Blubb's Pizza", "Automatically buys blubb's pizza", function(State)
+    BlubbToggle = State
+    local args = {
+        [1] = "Buy5", [2]=workspace:WaitForChild("Stalls"):WaitForChild("Initus Bay"):WaitForChild("Item Shop"):WaitForChild("Shop"):WaitForChild("Blubb Pizza")
+    }
+    spawn(function()
+        while BlubbToggle and wait(0.1) do
+            local Gold = game:GetService("Players").LocalPlayer:FindFirstChild("leaderstats"):FindFirstChild("Gold")
+            if Gold.Value > 12500 then
+                game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Effected"):FireServer(unpack(args))
+            end
+        end
+    end)
+end)
+
+local FTab = Window:NewTab("Stats")
+local FSection = FTab:NewSection("Stats")
+
+local StopAutoStats = false
+local InvestAmount = 1
+
+-- Scalable invest amount (1 to 1000 per tick)
+FSection:NewSlider("Invest Amount", "How many stat points to invest per tick", 1000, 1, function(Value)
+    InvestAmount = math.max(1, math.floor(Value))
+end)
+
+local function StartStatFarm(statName)
+    StopAutoStats = false
+    task.spawn(function()
+        while not StopAutoStats and task.wait(0.1) do
+            local amount = InvestAmount
+            local args = {[1]="Invest", [2]=statName, [3]=amount}
+            game:GetService("ReplicatedStorage"):WaitForChild("Server"):FireServer(unpack(args))
+        end
+    end)
+end
+
+FSection:NewButton("Auto Damage Stat", "Adds to Damage repeatedly", function()
+    StartStatFarm("Damage")
+end)
+
+FSection:NewButton("Auto Health Stat", "Adds to Health repeatedly", function()
+    StartStatFarm("Health")
+end)
+
+FSection:NewButton("Auto Magic Stat", "Adds to Magic repeatedly", function()
+    StartStatFarm("Magic")
+end)
+
+FSection:NewButton("Auto Mana Stat", "Adds to Mana repeatedly", function()
+    StartStatFarm("Mana")
+end)
+
+FSection:NewButton("Auto Shield Stat", "Adds to Shield repeatedly", function()
+    StartStatFarm("Shield")
+end)
+
+FSection:NewButton("Stop All Auto Stats", "Stops all currently running stat farms", function()
+    StopAutoStats = true
+end)
+
+-- === BLACK MARKET DYNAMIC TAB ===
+local BMTab = Window:NewTab("Black Market")
+local BMSection = BMTab:NewSection("Current BM Items")
+
+local bmPage = BMSection.UI and BMSection.UI.Parent
+local currentGrani = nil
+local lastItemSignature = nil
+
+local function ClearBMButtons()
+    if not bmPage then return end
+    for _, child in pairs(bmPage:GetChildren()) do
+        if child ~= BMSection.UI then
+            pcall(function()
+                child:Destroy()
+            end)
+        end
+    end
+end
+
+task.spawn(function()
+    while task.wait(1) do
+        local stalls = workspace:FindFirstChild("Stalls")
+        local bmFolder = stalls and stalls:FindFirstChild("Black Market")
+        local grani = bmFolder and bmFolder:FindFirstChild("Grani")
+
+        if not grani then
+            if currentGrani or lastItemSignature ~= nil then
+                currentGrani = nil
+                lastItemSignature = nil
+                ClearBMButtons()
+            end
+        else
+            if grani ~= currentGrani then
+                currentGrani = grani
+                lastItemSignature = nil
+                ClearBMButtons()
+                
+                pcall(function()
+                    game:GetService("StarterGui"):SetCore("SendNotification",{
+                        Title = "Black Market Dealer", 
+                        Text = "Check the Black Market tab!", 
+                    })
+                end)
+                
+                task.wait(1.5)
+            end
+
+            if grani.Parent then
+                local items = {}
+                local sigParts = {}
+
+                for _, v in pairs(bmFolder:GetDescendants()) do
+                    if v:IsA("NumberValue") and v.Name == "Cost" then
+                        table.insert(items, v)
+                        table.insert(sigParts, tostring(v.Parent.Name) .. ":" .. tostring(v.Value))
+                    end
+                end
+
+                table.sort(sigParts)
+                local signature = table.concat(sigParts, "|")
+
+                if #items > 0 and signature ~= lastItemSignature then
+                    ClearBMButtons()
+                    lastItemSignature = signature
+
+                    for _, v in pairs(items) do
+                        local itemName = v.Parent.Name
+                        local cost = v.Value
+                        local itemModel = v.Parent
+
+                        BMSection:NewButton(itemName.." ("..cost.."g)", "Click to buy", function()
+                            pcall(function()
+                                local targetItem = workspace.Stalls:FindFirstChild(itemModel.Parent.Parent.Parent.Name):FindFirstChild(itemModel.Parent.Parent.Name).Shop:FindFirstChild(itemName)
+                                local args = {
+                                    [1] = "Buy1",
+                                    [2] = targetItem
+                                }
+                                game:GetService("ReplicatedStorage").Remotes.Effected:FireServer(unpack(args))
+                            end)
+                        end)
+                    end
+                elseif #items == 0 and lastItemSignature ~= nil then
+                    ClearBMButtons()
+                    lastItemSignature = nil
+                end
+            end
+        end
+    end
+end)
