@@ -362,6 +362,156 @@ task.spawn(function()
     end
 end)
 
+-- === STAR ESP ===
+local StarESPActive = false
+local starESPObjects = {}  -- [part] = { gui = BillboardGui, label = TextLabel, lastUpdate = tick() }
+
+local function getStarDisplayInfo(part)
+    local names = {}
+    local obj = part
+    for i = 1, 4 do
+        if not obj then break end
+        table.insert(names, norm(obj.Name))
+        obj = obj.Parent
+    end
+
+    local function has(sub)
+        for _, n in ipairs(names) do
+            if string.find(n, sub, 1, true) then return true end
+        end
+        return false
+    end
+
+    if has("turquoise") or has("moon extract") then
+        return "Turquoise Moon Extract", Color3.fromRGB(64, 224, 208)
+    elseif has("thegrandblue") then
+        return "The Grand Blue", Color3.fromRGB(70, 130, 255)
+    elseif has("bluelight") then
+        return "Blue Light", Color3.fromRGB(120, 200, 255)
+    elseif has("bluestar") then
+        return "Blue Star", Color3.fromRGB(80, 160, 255)
+    elseif has("grandstar") then
+        return "Grand Star", Color3.fromRGB(255, 215, 0)
+    elseif has("greatstar") then
+        return "Great Star", Color3.fromRGB(255, 190, 50)
+    elseif has("bigstar") then
+        return "Big Star", Color3.fromRGB(255, 140, 0)
+    elseif has("star") then
+        -- Check StarShower folder name for type hint
+        for _, n in ipairs(names) do
+            if string.find(n, "grand", 1, true) then return "Grand Star", Color3.fromRGB(255, 215, 0) end
+            if string.find(n, "great", 1, true) then return "Great Star", Color3.fromRGB(255, 190, 50) end
+            if string.find(n, "big", 1, true) then return "Big Star", Color3.fromRGB(255, 140, 0) end
+            if string.find(n, "blue", 1, true) then return "Blue Star", Color3.fromRGB(80, 160, 255) end
+        end
+        return "Star", Color3.fromRGB(255, 255, 160)
+    end
+    return part.Name, Color3.fromRGB(255, 255, 255)
+end
+
+local function createStarESP(part)
+    local displayName, color = getStarDisplayInfo(part)
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "Star_ESP"
+    billboard.Adornee = part
+    billboard.Parent = part
+    billboard.AlwaysOnTop = true
+    billboard.Size = UDim2.new(0, 150, 0, 44)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+
+    local label = Instance.new("TextLabel")
+    label.Parent = billboard
+    label.BackgroundColor3 = Color3.fromRGB(15, 20, 30)
+    label.BackgroundTransparency = 0.3
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.Font = Enum.Font.Code
+    label.TextSize = 13
+    label.TextColor3 = color
+    label.TextStrokeTransparency = 0.5
+    label.TextScaled = true
+    label.Text = displayName
+
+    return billboard, label
+end
+
+BSection:NewToggle("Star ESP", "Shows ESP with name and distance on all stars", function(State)
+    StarESPActive = State
+
+    if not State then
+        for part, data in pairs(starESPObjects) do
+            pcall(function()
+                if data.gui then data.gui:Destroy() end
+            end)
+        end
+        starESPObjects = {}
+    end
+end)
+
+task.spawn(function()
+    while task.wait(0.5) do
+        if StarESPActive then
+            local Character = Player.Character
+            local HRP = Character and Character:FindFirstChild("HumanoidRootPart")
+            local seen = {}
+
+            local stars = getCandidateStars()
+            for _, v in ipairs(stars) do
+                if not StarESPActive then break end
+                if v:IsDescendantOf(Player.Character) then continue end
+                if v:FindFirstAncestor("ChristmasDecor") then continue end
+
+                -- Deduplicate parts belonging to the same star Model (except Models container)
+                local targetPart = v
+                if v.Parent and v.Parent:IsA("Model") and v.Parent.Name ~= "Models" and isStarName(v.Parent.Name) then
+                    -- pick largest part of the model
+                    local best = v
+                    local bestSize = v.Size.Magnitude
+                    for _, p in ipairs(v.Parent:GetChildren()) do
+                        if p:IsA("BasePart") and p.Size.Magnitude > bestSize then
+                            best = p
+                            bestSize = p.Size.Magnitude
+                        end
+                    end
+                    targetPart = best
+                end
+
+                if seen[targetPart] then continue end
+                seen[targetPart] = true
+
+                local data = starESPObjects[targetPart]
+                if not data or not data.gui or not data.gui.Parent then
+                    local gui, label = createStarESP(targetPart)
+                    starESPObjects[targetPart] = {
+                        gui = gui,
+                        label = label,
+                        baseName = select(1, getStarDisplayInfo(targetPart)),
+                    }
+                    data = starESPObjects[targetPart]
+                end
+
+                -- Update text: name + distance + falling/landed status
+                if data and data.label and HRP then
+                    local dist = math.floor((HRP.Position - targetPart.Position).Magnitude)
+                    local vel = targetPart.AssemblyLinearVelocity
+                    local status = (vel and vel.Y < -1) and " [FALLING]" or ""
+                    data.label.Text = string.format("%s\n[%d studs]%s", data.baseName or "Star", dist, status)
+                end
+            end
+
+            -- Cleanup despawned/out-of-range ESPs
+            for part, data in pairs(starESPObjects) do
+                if not StarESPActive or not part or not part.Parent or not seen[part] then
+                    pcall(function()
+                        if data.gui then data.gui:Destroy() end
+                    end)
+                    starESPObjects[part] = nil
+                end
+            end
+        end
+    end
+end)
+
 BSection:NewButton("Teleport To A Blue Star", "Teleports you to a blue star if it exists", function()
     local HRP = Player.Character:FindFirstChild("HumanoidRootPart")
     local WorkspaceD = workspace:GetDescendants()
