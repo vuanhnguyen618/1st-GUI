@@ -362,25 +362,92 @@ task.spawn(function()
     end
 end)
 
--- === STAR ESP ===
+-- === STAR ESP v3 (broad detection + DescendantAdded + fallback scan) ===
 local StarESPActive = false
+local starESPObjects = {}
+local starDescConn = nil
+local starScanRunning = false
+
+local StarKeywords = {"star", "turquoise", "grandblue", "bluelight"}
+local StarExcluded = {
+    ["christmasdecor"] = true,
+    ["styleweapons"] = true,
+    ["stalls"] = true,
+    ["arsenals"] = true,
+    ["statues"] = true,
+    ["questnpcs"] = true,
+    ["enemies"] = true,
+    ["zones"] = true,
+    ["npcs"] = true,
+    ["effects"] = true,
+    ["stylesubs"] = true,
+}
+
+local function hasStarKeyword(name)
+    local n = norm(name)
+    for _, kw in ipairs(StarKeywords) do
+        if string.find(n, kw, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function isUnderStarShower(inst)
+    local a = inst
+    while a and a ~= workspace do
+        if string.find(string.lower(a.Name), "starshower", 1, true) then
+            return true
+        end
+        a = a.Parent
+    end
+    return false
+end
+
+local function isStarExcluded(inst)
+    local a = inst
+    while a and a ~= workspace do
+        if StarExcluded[string.lower(a.Name)] then
+            return true
+        end
+        a = a.Parent
+    end
+    return false
+end
+
+local function isStarPart(part)
+    if not part or not part:IsA("BasePart") then return false end
+    if part:IsDescendantOf(Player.Character) then return false end
+    if isStarExcluded(part) then return false end
+
+    if isUnderStarShower(part) then
+        return true
+    end
+
+    local obj = part
+    for i = 1, 4 do
+        if obj and hasStarKeyword(obj.Name) then
+            return true
+        end
+        obj = obj.Parent
+    end
+    return false
+end
 
 local function getStarDisplayInfo(part)
     local names = {}
     local obj = part
-    for i = 1, 4 do
+    for i = 1, 5 do
         if not obj then break end
         table.insert(names, norm(obj.Name))
         obj = obj.Parent
     end
-
     local function has(sub)
         for _, n in ipairs(names) do
             if string.find(n, sub, 1, true) then return true end
         end
         return false
     end
-
     if has("turquoise") or has("moonextract") then
         return "Turquoise Moon Extract", Color3.fromRGB(64, 224, 208)
     elseif has("thegrandblue") then
@@ -407,11 +474,100 @@ local function getStarDisplayInfo(part)
     return part.Name, Color3.fromRGB(255, 255, 255)
 end
 
-local function clearStarESPs()
-    for _, part in ipairs(workspace:GetDescendants()) do
-        if part:IsA("BasePart") then
-            local esp = part:FindFirstChild("Star_ESP")
-            if esp then esp:Destroy() end
+local function getMainStarPart(part)
+    local model = part.Parent
+    if model and model:IsA("Model") then
+        local mn = string.lower(model.Name)
+        if mn ~= "models" and not string.find(mn, "starshower", 1, true)
+            and (hasStarKeyword(model.Name) or isUnderStarShower(model)) then
+            local best = part
+            local bestSize = part.Size.Magnitude
+            for _, p in ipairs(model:GetChildren()) do
+                if p:IsA("BasePart") and p.Size.Magnitude > bestSize then
+                    best = p
+                    bestSize = p.Size.Magnitude
+                end
+            end
+            return best
+        end
+    end
+    return part
+end
+
+local function attachStarESP(part)
+    if not StarESPActive then return end
+    if not part or not part.Parent then return end
+
+    local mainPart = getMainStarPart(part)
+    if starESPObjects[mainPart] then
+        return
+    end
+
+    local displayName, color = getStarDisplayInfo(mainPart)
+
+    local gui = Instance.new("BillboardGui")
+    gui.Name = "Star_ESP"
+    gui.Adornee = mainPart
+    gui.Parent = mainPart
+    gui.AlwaysOnTop = true
+    gui.Size = UDim2.new(0, 140, 0, 50)
+    gui.StudsOffset = Vector3.new(0, 3, 0)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Name = "Label"
+    lbl.Parent = gui
+    lbl.BackgroundTransparency = 1
+    lbl.Size = UDim2.new(1, 0, 1, 0)
+    lbl.Font = Enum.Font.Code
+    lbl.TextScaled = true
+    lbl.TextColor3 = color
+    lbl.TextStrokeTransparency = 0
+    lbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+    lbl.Text = displayName
+
+    starESPObjects[mainPart] = {
+        gui = gui,
+        label = lbl,
+        baseName = displayName,
+    }
+end
+
+local function clearStarESP()
+    for part, data in pairs(starESPObjects) do
+        pcall(function()
+            if data.gui then data.gui:Destroy() end
+        end)
+    end
+    starESPObjects = {}
+end
+
+local function scanStarParts()
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if not StarESPActive then return end
+        if v:IsA("BasePart") and isStarPart(v) then
+            attachStarESP(v)
+        end
+    end
+end
+
+local function onStarDescendantAdded(v)
+    if not StarESPActive then return end
+    if v:IsA("BasePart") and isStarPart(v) then
+        attachStarESP(v)
+    end
+end
+
+local function updateStarLabels()
+    local hrp = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
+    for part, data in pairs(starESPObjects) do
+        if not part or not part.Parent then
+            if data.gui then pcall(function() data.gui:Destroy() end) end
+            starESPObjects[part] = nil
+        elseif data.label and hrp then
+            local dist = math.floor((hrp.Position - part.Position).Magnitude)
+            local vel = part.AssemblyLinearVelocity
+            local status = (vel and vel.Y < -1) and " [FALLING]" or ""
+            data.label.Text = string.format("%s\n[%d studs]%s", data.baseName, dist, status)
         end
     end
 end
@@ -420,99 +576,44 @@ BSection:NewToggle("Star ESP", "Puts an ESP on all stars", function(State)
     StarESPActive = State
 
     if State then
+        if not starDescConn then
+            starDescConn = workspace.DescendantAdded:Connect(onStarDescendantAdded)
+        end
+
+        pcall(function()
+            game:GetService("StarterGui"):SetCore("SendNotification", {
+                Title = "Star ESP",
+                Text = "Star ESP enabled — scanning for stars...",
+                Duration = 3
+            })
+        end)
+
+        if not starScanRunning then
+            starScanRunning = true
+            task.spawn(function()
+                scanStarParts()
+                while StarESPActive do
+                    task.wait(3)
+                    if StarESPActive then
+                        scanStarParts()
+                    end
+                end
+                starScanRunning = false
+            end)
+        end
+
         task.spawn(function()
-            local notifiedEmpty = false
             while StarESPActive do
-                local stars = getCandidateStars()
-                if #stars == 0 and not notifiedEmpty then
-                    notifiedEmpty = true
-                    pcall(function()
-                        game:GetService("StarterGui"):SetCore("SendNotification", {
-                            Title = "Star ESP",
-                            Text = "No stars currently spawned — waiting for StarShower...",
-                            Duration = 4
-                        })
-                    end)
-                elseif #stars > 0 then
-                    notifiedEmpty = false
-                end
-
-                local Character = Player.Character
-                local HRP = Character and Character:FindFirstChild("HumanoidRootPart")
-                local seen = {}
-
-                for _, v in ipairs(stars) do
-                    if not StarESPActive then break end
-                    if v:IsDescendantOf(Player.Character) then continue end
-                    if v:FindFirstAncestor("ChristmasDecor") then continue end
-
-                    local targetPart = v
-                    if v.Parent and v.Parent:IsA("Model") and v.Parent.Name ~= "Models" and isStarName(v.Parent.Name) then
-                        local best = v
-                        local bestSize = v.Size.Magnitude
-                        for _, p in ipairs(v.Parent:GetChildren()) do
-                            if p:IsA("BasePart") and p.Size.Magnitude > bestSize then
-                                best = p
-                                bestSize = p.Size.Magnitude
-                            end
-                        end
-                        targetPart = best
-                    end
-
-                    if seen[targetPart] then continue end
-                    seen[targetPart] = true
-
-                    pcall(function()
-                        local esp = targetPart:FindFirstChild("Star_ESP")
-                        if not esp then
-                            local displayName, color = getStarDisplayInfo(targetPart)
-                            esp = Instance.new("BillboardGui")
-                            esp.Name = "Star_ESP"
-                            esp.Parent = targetPart
-                            esp.AlwaysOnTop = true
-                            esp.Size = UDim2.new(0, 80, 0, 40)
-                            esp.StudsOffset = Vector3.new(0, 4, 0)
-
-                            local lbl = Instance.new("TextLabel")
-                            lbl.Name = "Label"
-                            lbl.Parent = esp
-                            lbl.BackgroundTransparency = 1
-                            lbl.Size = UDim2.new(1, 0, 1, 0)
-                            lbl.Font = Enum.Font.Code
-                            lbl.TextScaled = true
-                            lbl.TextColor3 = color
-                            lbl.TextStrokeTransparency = 0
-                            lbl.TextStrokeColor3 = Color3.new(0, 0, 0)
-                            lbl.Text = displayName
-                        end
-
-                        local lbl = esp:FindFirstChild("Label")
-                        if lbl and HRP then
-                            local dist = math.floor((HRP.Position - targetPart.Position).Magnitude)
-                            local vel = targetPart.AssemblyLinearVelocity
-                            local status = (vel and vel.Y < -1) and " [FALLING]" or ""
-                            local baseName = select(1, getStarDisplayInfo(targetPart))
-                            lbl.Text = string.format("%s\n[%d studs]%s", baseName, dist, status)
-                        end
-                    end)
-                end
-
-                -- Cleanup despawned stars
-                for _, part in ipairs(workspace:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        local esp = part:FindFirstChild("Star_ESP")
-                        if esp and (not StarESPActive or not seen[part]) then
-                            esp:Destroy()
-                        end
-                    end
-                end
-
+                updateStarLabels()
                 task.wait(0.5)
             end
-            clearStarESPs()
         end)
     else
-        clearStarESPs()
+        if starDescConn then
+            starDescConn:Disconnect()
+            starDescConn = nil
+        end
+        clearStarESP()
     end
 end)
 
