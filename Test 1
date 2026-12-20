@@ -836,43 +836,125 @@ CSection:NewButton("Teleport To Blackmarket", "Teleports the player to blackmark
     end
 end)
 
-CSection:NewButton("Teleport To Vanessa", "Teleports the player to Vanessa(bluemoon fairy)", function()
-    local fairy = workspace:FindFirstChild("Vanessa")
-    if fairy ~= nil then
-        local LocalPlayer = game:GetService("Players").LocalPlayer
-        local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-        local HRP = Character:FindFirstChild("HumanoidRootPart")
-        HRP.CFrame = fairy.HumanoidRootPart.CFrame
+-- === DYNAMIC FAIRY TELEPORT (Vanessa, Harvestia, Juliette.Fairy, Vivian.Fairy, any <Parent>.Fairy) ===
+local function getSpawnedFairies()
+    local fairies = {}
+    local seen = {}
+
+    -- Direct top-level fairy models (Vanessa, Harvestia)
+    for _, name in ipairs({"Vanessa", "Harvestia"}) do
+        local m = workspace:FindFirstChild(name)
+        if m then
+            local hrp = m:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                table.insert(fairies, { label = name, hrp = hrp, obj = m })
+                seen[m] = true
+            end
+        end
+    end
+
+    -- Nested <Parent>.Fairy pattern (Juliette.Fairy, Vivian.Fairy, etc.)
+    for _, child in ipairs(workspace:GetChildren()) do
+        if not seen[child] and (child:IsA("Model") or child:IsA("Folder")) then
+            if child.Name ~= "Vanessa" and child.Name ~= "Harvestia" then
+                local fairy = child:FindFirstChild("Fairy")
+                if fairy then
+                    local hrp = fairy:FindFirstChild("HumanoidRootPart")
+                    if hrp then
+                        table.insert(fairies, { label = child.Name .. "'s Fairy", hrp = hrp, obj = fairy })
+                        seen[child] = true
+                    end
+                end
+            end
+        end
+    end
+
+    return fairies
+end
+
+local fairyDropdownList = {"(None spawned)"}
+local fairyDropdown
+
+local function refreshFairyList()
+    local fairies = getSpawnedFairies()
+    fairyDropdownList = {}
+    for _, f in ipairs(fairies) do
+        table.insert(fairyDropdownList, f.label)
+    end
+    if #fairyDropdownList == 0 then
+        fairyDropdownList = {"(None spawned)"}
+    end
+    if fairyDropdown then
+        fairyDropdown:Refresh(fairyDropdownList)
+    end
+end
+
+fairyDropdown = CSection:NewDropdown("Teleport To Fairy", "Choose a spawned fairy to teleport to", {"(None spawned)"}, function(CurrentOption)
+    if CurrentOption == "(None spawned)" then return end
+    local fairies = getSpawnedFairies()
+    for _, f in ipairs(fairies) do
+        if f.label == CurrentOption then
+            local char = Player.Character or Player.CharacterAdded:Wait()
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if hrp and f.hrp then
+                hrp.CFrame = f.hrp.CFrame + Vector3.new(0, 3, 0)
+                pcall(function()
+                    game:GetService("StarterGui"):SetCore("SendNotification", {
+                        Title = "Fairy TP",
+                        Text = "Teleported to " .. f.label,
+                        Duration = 3
+                    })
+                end)
+            end
+            break
+        end
     end
 end)
 
-CSection:NewButton("Teleport To Harvestia", "Teleports the player to Harvestia", function()
-    local fairy = workspace:FindFirstChild("Harvestia")
-    if fairy ~= nil then
-        local LocalPlayer = game:GetService("Players").LocalPlayer
-        local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-        local HRP = Character:FindFirstChild("HumanoidRootPart")
-        HRP.CFrame = fairy.HumanoidRootPart.CFrame
-    end
+CSection:NewButton("Refresh Fairy List", "Updates the fairy dropdown with current spawns", function()
+    refreshFairyList()
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Fairy List",
+            Text = #fairyDropdownList .. " fairy(s) found",
+            Duration = 3
+        })
+    end)
 end)
 
-CSection:NewButton("Teleport To Juliette's Fairy", "Teleports you to Juliette's Fairy NPC", function()
-    local player = game:GetService("Players").LocalPlayer
-    local char = player.Character or player.CharacterAdded:Wait()
+CSection:NewButton("Teleport To Any Fairy", "Auto-detects and teleports to the nearest spawned fairy", function()
+    local fairies = getSpawnedFairies()
+    if #fairies == 0 then
+        pcall(function()
+            game:GetService("StarterGui"):SetCore("SendNotification", {
+                Title = "Fairy TP",
+                Text = "No fairy spawned right now.",
+                Duration = 3
+            })
+        end)
+        return
+    end
+
+    local char = Player.Character or Player.CharacterAdded:Wait()
     local hrp = char:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
 
-    local juliette = workspace:FindFirstChild("Juliette")
-    local fairy = juliette and juliette:FindFirstChild("Fairy")
-    local targetHRP = fairy and fairy:FindFirstChild("HumanoidRootPart")
+    -- Pick nearest
+    local best, bestDist = nil, math.huge
+    for _, f in ipairs(fairies) do
+        local d = (hrp.Position - f.hrp.Position).Magnitude
+        if d < bestDist then
+            best = f
+            bestDist = d
+        end
+    end
 
-    if targetHRP then
-        hrp.CFrame = targetHRP.CFrame + Vector3.new(0, 3, 0)
-    else
+    if best then
+        hrp.CFrame = best.hrp.CFrame + Vector3.new(0, 3, 0)
         pcall(function()
             game:GetService("StarterGui"):SetCore("SendNotification", {
-                Title = "Teleport",
-                Text = "Juliette's Fairy is not in the game right now.",
+                Title = "Fairy TP",
+                Text = "Teleported to " .. best.label .. (#fairies > 1 and (" (1 of " .. #fairies .. ")") or ""),
                 Duration = 3
             })
         end)
